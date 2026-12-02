@@ -1,0 +1,16 @@
+[openshell]
+version = 2
+
+[openshell.gateway]
+compute_driver = "podman"
+
+[openshell.drivers.podman]
+default_image = "localhost/pi:latest"
+image_pull_policy = "if_not_present"
+health_check_interval_secs = 10
+allow_driver_config = true
+enable_bind_mounts = true
+userns = "keep-id"
+
+[openshell.drivers.podman.resource_admission]
+enabled = false

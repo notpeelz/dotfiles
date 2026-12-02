@@ -1,5 +1,5 @@
 id: searxng-mcp
-resource_version: 1
+resource_version: 6
 display_name: Peelzfreak SearXNG MCP
 description: SearXNG web search and URL reading MCP server
 category: other
@@ -21,6 +21,9 @@ endpoints:
 binaries:
   - /usr/bin/node
   - /usr/sbin/node
+  # sandbox-bin/systemd-inhibit shim forwards inhibitor requests on this port
+  - /usr/bin/python3
+  - /usr/bin/python3.14
 inference_capable: false
 discovery:
   credentials:

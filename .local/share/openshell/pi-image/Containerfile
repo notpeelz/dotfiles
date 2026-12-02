@@ -1,7 +1,7 @@
 FROM archlinux:latest
 
 RUN pacman -Syu --noconfirm --needed \
-      bash ca-certificates curl fd git less nodejs npm ripgrep \
+      bash ca-certificates curl fd git less nodejs npm python ripgrep \
   && pacman -Scc --noconfirm
 
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
@@ -14,6 +14,9 @@ RUN useradd --uid 1000 --create-home --home-dir /home/sandbox \
   && chown -R 1000:1000 /workspace /home/sandbox
 
 COPY --chown=1000:1000 user-config/ /home/sandbox/.config/pi/
+
+# Shim that forwards systemd-inhibit to the host proxy (no logind in sandboxes).
+COPY --chmod=0755 sandbox-bin/systemd-inhibit /usr/local/bin/systemd-inhibit
 
 ENV HOME=/home/sandbox \
     PI_CODING_AGENT_DIR=/home/sandbox/.config/pi \

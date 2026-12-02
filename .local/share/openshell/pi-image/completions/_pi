@@ -1,0 +1,79 @@
+#compdef pi
+
+local curcontext="$curcontext" state line
+typeset -A opt_args
+
+# After --no-sandbox or a completed --, everything is an argument to the
+# host pi. Skip this while the current word is still -- itself.
+if [[ $PREFIX != -- ]]; then
+  if (( ${words[(I)--no-sandbox]} )) || (( ${words[(I)--]} )); then
+    _message 'host pi arguments'
+    return
+  fi
+fi
+
+# Show the options on an empty first argument; _arguments only offers them
+# once the word starts with a dash.
+local -a pi_options
+pi_options=(
+  '--no-sandbox:run the host pi instead of a sandbox'
+  '--no-mount:do not mount the current directory'
+  '--mount:force the bind mount'
+  '--resume:reopen an existing sandbox'
+  '--image:workload image'
+  '--policy:sandbox policy file'
+  '--provider:provider to attach'
+  '--cpu:CPU limit'
+  '--memory:memory limit'
+  '--gpu:request GPUs'
+  '--env:sandbox env var'
+  '--help:show help'
+  '-h:show help'
+)
+# _arguments treats a lone -- as the end-of-options marker, so offer the
+# long options explicitly for it too.
+if [[ (-z $PREFIX || $PREFIX == --) && $CURRENT -eq 2 ]]; then
+  compstate[insert]=menu
+  _describe -t pi-options option pi_options
+  return
+fi
+
+_arguments -s -S \
+  '(-h --help)'{-h,--help}'[show help]' \
+  '--no-sandbox[run the host pi instead of a sandbox]' \
+  '--no-mount[do not mount the current directory]' \
+  '--mount[force the bind mount]' \
+  '--resume=[reopen an existing sandbox]:sandbox:->sandbox' \
+  '--image=[workload image]:image:->image' \
+  '--policy=[sandbox policy]:policy:_files' \
+  '*--provider=[provider to attach]:provider:->provider' \
+  '--cpu=[CPU limit]:cpu:' \
+  '--memory=[memory limit]:memory:' \
+  '--gpu=-[request GPUs]::count:(1 2 3 4)' \
+  '*--env=[sandbox env var]:key=value:' \
+  '1:new sandbox name:->new-sandbox' \
+  '*::pi arguments:->pi-args'
+
+case $state in
+  sandbox)
+    local -a sandboxes
+    sandboxes=(${(f)"$(openshell sandbox list 2>/dev/null | awk 'NR > 1 && $1 != "" {print $1}')"})
+    _describe -t sandboxes sandbox sandboxes
+    ;;
+  provider)
+    local -a providers
+    providers=(${(f)"$(openshell provider list 2>/dev/null | awk 'NR > 1 && $1 != "" {print $1}')"})
+    _describe -t providers provider providers
+    ;;
+  image)
+    local -a images
+    images=(${(f)"$(podman images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -v '<none>')"})
+    _describe -t images image images
+    ;;
+  new-sandbox)
+    _message 'new sandbox name'
+    ;;
+  pi-args)
+    _message 'pi arguments'
+    ;;
+esac

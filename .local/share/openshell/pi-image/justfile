@@ -26,13 +26,34 @@ sandbox: build
       --policy {{ctx}}/policy.yaml \
       --detach -- sh -c 'sleep infinity'
 
-# Register the provider profile and provider for the SearXNG MCP server.
-# Rerun after rotating ~/.config/searxng/mcp-token.
+# Register or update the provider profile and provider for the SearXNG MCP
+# server. Rerun after rotating ~/.config/searxng/mcp-token.
 searxng-provider:
-    openshell profile import -f {{ctx}}/searxng-mcp.yaml
-    -openshell provider delete searxng-mcp
-    openshell provider create --name searxng-mcp --type searxng-mcp \
-      --credential SEARXNG_MCP_TOKEN="$(cat ~/.config/searxng/mcp-token)"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    profile={{ctx}}/searxng-mcp.yaml
+    token=$(cat ~/.config/searxng/mcp-token)
+    if openshell profile describe searxng-mcp >/dev/null 2>&1; then
+      # profile update is versioned: sync the file to the stored version first.
+      sync_version() {
+        local version
+        version=$(openshell profile export searxng-mcp -o json |
+          python3 -c 'import json, sys; print(json.load(sys.stdin)["resource_version"])')
+        sed -i "s/^resource_version: .*/resource_version: ${version}/" "$profile"
+      }
+      sync_version
+      openshell profile update --file "$profile" searxng-mcp
+      sync_version
+    else
+      openshell profile import -f "$profile"
+    fi
+    if openshell provider get searxng-mcp >/dev/null 2>&1; then
+      openshell provider update searxng-mcp \
+        --credential SEARXNG_MCP_TOKEN="$token" --wait
+    else
+      openshell provider create --name searxng-mcp --type searxng-mcp \
+        --credential SEARXNG_MCP_TOKEN="$token"
+    fi
 
 # Run pi in the sandbox: `just pi -p "explain this repo"`.
 pi *ARGS:
