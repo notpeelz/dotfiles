@@ -1,0 +1,29 @@
+id: searxng-mcp
+resource_version: 1
+display_name: Peelzfreak SearXNG MCP
+description: SearXNG web search and URL reading MCP server
+category: other
+credentials:
+  - name: token
+    description: SearXNG MCP bearer token
+    env_vars:
+      - SEARXNG_MCP_TOKEN
+    required: true
+    auth_style: bearer
+    header_name: authorization
+    query_param: ""
+endpoints:
+  - host: host.openshell.internal
+    port: 8788
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries:
+  - /usr/bin/node
+  - /usr/sbin/node
+inference_capable: false
+discovery:
+  credentials:
+    - token
+source: user
+scope: workspace

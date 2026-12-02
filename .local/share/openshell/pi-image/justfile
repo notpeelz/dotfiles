@@ -3,7 +3,7 @@ pi_home := env("HOME") / ".config/pi"
 image := "pi"
 sandbox := "pi-sandbox"
 gateway_unit := "openshell-gateway"
-proxy_unit := "pi-litellm-proxy"
+proxy_unit := "pi-host-proxy"
 
 # Recipes for the OpenShell sandbox image built from ./Containerfile.
 default:
@@ -22,8 +22,17 @@ build: sync
 sandbox: build
     -openshell sandbox delete {{sandbox}}
     openshell sandbox create --name {{sandbox}} --from localhost/{{image}} \
-      --provider litellm --policy {{ctx}}/policy.yaml \
+      --provider litellm --provider searxng-mcp \
+      --policy {{ctx}}/policy.yaml \
       --detach -- sh -c 'sleep infinity'
+
+# Register the provider profile and provider for the SearXNG MCP server.
+# Rerun after rotating ~/.config/searxng/mcp-token.
+searxng-provider:
+    openshell profile import -f {{ctx}}/searxng-mcp.yaml
+    -openshell provider delete searxng-mcp
+    openshell provider create --name searxng-mcp --type searxng-mcp \
+      --credential SEARXNG_MCP_TOKEN="$(cat ~/.config/searxng/mcp-token)"
 
 # Run pi in the sandbox: `just pi -p "explain this repo"`.
 pi *ARGS:
@@ -47,7 +56,7 @@ status:
     openshell status
     systemctl --user is-active {{gateway_unit}} {{proxy_unit}} podman.socket
 
-# Proxy used to reach LiteLLM on the LAN; logs.
+# Loopback proxy used to reach LiteLLM and the SearXNG MCP server on the LAN.
 proxy-logs:
     journalctl --user -u {{proxy_unit}} -n 50 --no-pager
 

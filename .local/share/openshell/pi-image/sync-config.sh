@@ -54,3 +54,28 @@ with open(path, "w") as handle:
     json.dump(store, handle, indent=2)
     handle.write("\n")
 PY
+
+# The searxng MCP server runs through host-proxy.py on the host (see
+# searxng-mcp.yaml), so its token file stays on the host: the searxng-mcp
+# provider injects a placeholder SEARXNG_MCP_TOKEN and OpenShell substitutes the
+# real credential at the boundary.
+python3 - "$ctx/user-config/mcp.json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path) as handle:
+        config = json.load(handle)
+except FileNotFoundError:
+    sys.exit(0)
+
+searxng = config.get("mcpServers", {}).get("searxng")
+if isinstance(searxng, dict):
+    searxng["url"] = "http://host.openshell.internal:8788/mcp"
+    searxng["headers"] = {"Authorization": "Bearer ${SEARXNG_MCP_TOKEN}"}
+
+with open(path, "w") as handle:
+    json.dump(config, handle, indent=2)
+    handle.write("\n")
+PY

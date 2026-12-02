@@ -1,10 +1,10 @@
 [Unit]
-Description=LiteLLM loopback proxy for OpenShell sandboxes
+Description=Loopback proxy from OpenShell sandboxes to LAN services
 After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=python3 %D/openshell/pi-image/litellm-proxy.py
+ExecStart=python3 %D/openshell/pi-image/host-proxy.py
 Restart=on-failure
 RestartSec=3
 
