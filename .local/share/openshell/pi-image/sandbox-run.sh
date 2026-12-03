@@ -27,6 +27,11 @@
 # sshfs, NFS, CIFS, 9p) abort. Pass --no-mount to use the image's /workspace,
 # or --mount to force the bind attempt.
 #
+# pi's footer and terminal title show the host directory pi was started in, not
+# /workspace/repo, by passing PI_DISPLAY_CWD into the sandbox. `pi --name <name>`
+# replaces that label; the flag is still forwarded to pi, so it also names the
+# session.
+#
 # Environment:
 #   PI_IMAGE      default workload image
 #   PI_PROVIDERS  space-separated default providers
@@ -53,6 +58,22 @@ usage() {
 die() {
   echo "pi: $*" >&2
   exit 1
+}
+
+# Render a host path the way pi renders its cwd: under ~ when it is in the
+# host home. The sandbox home is /home/sandbox, so pi cannot do this itself.
+shorten_home() {
+  local path=$1 home
+  [[ -n ${HOME-} ]] || {
+    printf '%s\n' "$path"
+    return
+  }
+  home=$(cd -- "$HOME" 2>/dev/null && pwd -P) || home=$HOME
+  case $path in
+    "$home") printf '~\n' ;;
+    "$home"/*) printf '~/%s\n' "${path#"$home"/}" ;;
+    *) printf '%s\n' "$path" ;;
+  esac
 }
 
 # Split argv into the leading run of script options (parsed by GNU getopt)
@@ -199,6 +220,30 @@ elif ((${#tail[@]})); then
   fi
 fi
 
+# `pi --name <name>` overrides the displayed directory. Scan the forwarded pi
+# arguments so the flag keeps its normal meaning for pi itself.
+display_name=
+for ((idx = 0; idx < ${#pi_args[@]}; idx++)); do
+  case ${pi_args[idx]} in
+    --name)
+      display_name=${pi_args[idx + 1]-}
+      break
+      ;;
+    --name=*)
+      display_name=${pi_args[idx]#--name=}
+      break
+      ;;
+    -n)
+      display_name=${pi_args[idx + 1]-}
+      break
+      ;;
+    -n?*)
+      display_name=${pi_args[idx]#-n}
+      break
+      ;;
+  esac
+done
+
 phase() {
   openshell sandbox get "$1" -o json 2>/dev/null |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["phase"])' 2>/dev/null || true
@@ -216,6 +261,7 @@ create_sandbox() {
   args+=(--annotation "pi.workdir=$workdir")
   if [[ $mount == yes ]]; then
     local driver_json
+    args+=(--annotation "pi.host-cwd=$mount_src")
     driver_json=$(python3 -c 'import json, sys; print(json.dumps({"podman": {"mounts": [{"type": "bind", "source": sys.argv[1], "target": "/workspace/repo", "read_only": False}]}}))' "$mount_src")
     args+=(--driver-config-json "$driver_json")
   fi
@@ -283,13 +329,24 @@ if [[ -n $resume ]]; then
       die "sandbox '$sandbox' is $p; delete it with 'openshell sandbox delete $sandbox'"
       ;;
   esac
-  workdir=$(openshell sandbox get "$sandbox" -o json 2>/dev/null |
-    python3 -c 'import json, sys; print(json.load(sys.stdin).get("annotations", {}).get("pi.workdir", ""))' 2>/dev/null || true)
+  info=$(openshell sandbox get "$sandbox" -o json 2>/dev/null |
+    python3 -c 'import json, sys; a = json.load(sys.stdin).get("annotations", {}); print(a.get("pi.workdir", "") + "\t" + a.get("pi.host-cwd", ""))' 2>/dev/null || true)
+  workdir=${info%%$'\t'*}
+  host_cwd=${info#*$'\t'}
   if [[ -z $workdir ]]; then
     if openshell sandbox exec "$sandbox" -- test -d /workspace/repo >/dev/null 2>&1; then
       workdir=/workspace/repo
     else
       workdir=/workspace
+    fi
+  fi
+  if [[ -z $host_cwd ]]; then
+    # Sandboxes created before pi.host-cwd existed: fall back to this directory
+    # only when the sandbox actually mounts one.
+    if [[ $workdir == /workspace/repo ]]; then
+      host_cwd=$mount_src
+    else
+      host_cwd=$workdir
     fi
   fi
 else
@@ -307,6 +364,16 @@ else
       ;;
   esac
   echo "sandbox $sandbox created; resume with: pi --resume $sandbox" >&2
+  case $mount in
+    yes) host_cwd=$mount_src ;;
+    *) host_cwd=$workdir ;;
+  esac
+fi
+
+if [[ -n $display_name ]]; then
+  display_cwd=$display_name
+else
+  display_cwd=$(shorten_home "$host_cwd")
 fi
 
 # Keep the host TERM: pi's capability detection and supports-color/chalk's color
@@ -338,6 +405,6 @@ for var in COLORTERM TERM_PROGRAM TERM_PROGRAM_VERSION \
     terminal_env+=("$var=${!var}")
   fi
 done
-cmd=(env "${terminal_env[@]}" pi "${pi_args[@]}")
+cmd=(env "${terminal_env[@]}" "PI_DISPLAY_CWD=$display_cwd" pi "${pi_args[@]}")
 
 exec openshell sandbox exec --workdir "$workdir" "$sandbox" -- "${cmd[@]}"

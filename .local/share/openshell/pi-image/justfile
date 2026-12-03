@@ -55,10 +55,6 @@ searxng-provider:
         --credential SEARXNG_MCP_TOKEN="$token"
     fi
 
-# Run pi in the sandbox: `just pi -p "explain this repo"`.
-pi *ARGS:
-    openshell sandbox exec --tty --workdir /workspace {{sandbox}} -- pi {{ARGS}}
-
 # Interactive shell in the sandbox.
 shell:
     openshell sandbox exec --tty {{sandbox}} -- bash

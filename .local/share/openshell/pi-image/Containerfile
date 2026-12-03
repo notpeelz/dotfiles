@@ -67,6 +67,46 @@ RUN pacman -Syu --noconfirm --needed \
 
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 
+# Show the host working directory instead of the sandbox mount point in pi's
+# footer and terminal title. sandbox-run.sh passes PI_DISPLAY_CWD; the shipped
+# bundle is patched after install so a pi update that moves these anchors fails
+# the build instead of silently reverting the display.
+RUN python3 - <<'PY'
+import pathlib
+import subprocess
+import sys
+
+root = pathlib.Path(subprocess.check_output(["npm", "root", "-g"], text=True).strip())
+chunks = root / "@earendil-works/pi-coding-agent" / "dist" / "bundle" / "chunks"
+
+footer_anchor = "function formatCwdForFooter(cwd,home){"
+footer_patch = footer_anchor + "const d=process.env.PI_DISPLAY_CWD;if(d)return d;"
+title_anchor = "updateTerminalTitle(){let cwdBasename="
+title_patch = (
+    "updateTerminalTitle(){const d=process.env.PI_DISPLAY_CWD;if(d){"
+    "const n=this.sessionManager.getSessionName();"
+    'return this.ui.terminal.setTitle(n&&n!==d?APP_TITLE+" - "+n+" - "+d:APP_TITLE+" - "+d)}'
+    "let cwdBasename="
+)
+
+patched = []
+for path in chunks.glob("*.js"):
+    text = path.read_text()
+    if footer_anchor not in text:
+        continue
+    if footer_patch in text and title_patch in text:
+        patched.append(path)
+        continue
+    if text.count(footer_anchor) != 1 or text.count(title_anchor) != 1:
+        sys.exit(f"pi cwd-display patch: unexpected anchors in {path}")
+    text = text.replace(footer_anchor, footer_patch, 1)
+    path.write_text(text.replace(title_anchor, title_patch, 1))
+    patched.append(path)
+
+if len(patched) != 1:
+    sys.exit(f"pi cwd-display patch: expected one bundle chunk, found {len(patched)}")
+PY
+
 # OpenShell runs sandboxes as uid 1000 when the image declares no USER.
 # Arch fd is the real fd binary (no fdfind wrapper) and is picked up from PATH.
 RUN useradd --uid 1000 --create-home --home-dir /home/sandbox \

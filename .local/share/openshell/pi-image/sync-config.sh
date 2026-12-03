@@ -79,3 +79,47 @@ with open(path, "w") as handle:
     json.dump(config, handle, indent=2)
     handle.write("\n")
 PY
+
+# sandbox-run.sh exports PI_DISPLAY_CWD with the host directory pi was started
+# in, or the --name override. Teach the synced session HUD to render it instead
+# of the sandbox mount point, and to hide a session label that would only repeat
+# it. The anchors below are the upstream HUD's; a HUD update that moves them
+# fails the sync instead of silently reverting the display.
+python3 - "$ctx/user-config/extensions/pi-session-hud/pi-session-hud.ts" <<'PY'
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+if not path.exists():
+    sys.exit(0)
+text = path.read_text()
+if "PI_DISPLAY_CWD" in text:
+    sys.exit(0)
+
+display_anchor = 'function displayPath(cwd: string): string {\n\tconst home = process.env.HOME || "";'
+display_patch = (
+    'function displayPath(cwd: string): string {\n'
+    "\tconst override = process.env.PI_DISPLAY_CWD;\n"
+    "\tif (override) return override;\n"
+    '\tconst home = process.env.HOME || "";'
+)
+label_anchor = (
+    '\t\t\tconst sessionName = normalizeText(pi.getSessionName() ?? "");\n'
+    '\t\t\tconst isFallbackSessionLabel = !sessionName && Boolean(firstUserText);\n'
+    '\t\t\tconst sessionLabelRaw = sessionName || (firstUserText ? firstWords(firstUserText) : "");'
+)
+label_patch = (
+    '\t\t\tconst sessionName = normalizeText(pi.getSessionName() ?? "");\n'
+    '\t\t\tconst hideSessionName = sessionName !== "" && '
+    'sessionName === normalizeText(process.env.PI_DISPLAY_CWD ?? "");\n'
+    '\t\t\tconst isFallbackSessionLabel = !sessionName && Boolean(firstUserText);\n'
+    '\t\t\tconst sessionLabelRaw = hideSessionName ? "" : '
+    '(sessionName || (firstUserText ? firstWords(firstUserText) : ""));'
+)
+
+if text.count(display_anchor) != 1 or text.count(label_anchor) != 1:
+    sys.exit(f"sync-config: {path}: unexpected pi-session-hud layout")
+
+text = text.replace(display_anchor, display_patch, 1)
+path.write_text(text.replace(label_anchor, label_patch, 1))
+PY
