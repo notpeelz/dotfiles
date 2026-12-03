@@ -1,16 +1,15 @@
 ctx := justfile_directory()
 pi_home := env("HOME") / ".config/pi"
 image := "pi"
-sandbox := "pi-sandbox"
 gateway_unit := "openshell-gateway"
 proxy_unit := "pi-host-proxy"
 
-# Recipes for the OpenShell sandbox image built from ./Containerfile.
+# List the recipes.
+[private]
 default:
     @just --list
 
-# Copy the host pi config into the build context, minus secrets and state.
-# See sync-config.sh for the exclusions and the models-store rewrite.
+# Copy the host pi config into the build context, minus secrets and state; see sync-config.sh for exclusions.
 sync:
     ./sync-config.sh
 
@@ -18,16 +17,7 @@ sync:
 build: sync
     podman build -t {{image}} .
 
-# Recreate the sandbox from the current image.
-sandbox: build
-    -openshell sandbox delete {{sandbox}}
-    openshell sandbox create --name {{sandbox}} --from localhost/{{image}} \
-      --provider litellm --provider searxng-mcp \
-      --policy {{ctx}}/policy.yaml \
-      --detach -- sh -c 'sleep infinity'
-
-# Register or update the provider profile and provider for the SearXNG MCP
-# server. Rerun after rotating ~/.config/searxng/mcp-token.
+# Register or update the SearXNG MCP provider; rerun after rotating ~/.config/searxng/mcp-token.
 searxng-provider:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -54,24 +44,6 @@ searxng-provider:
       openshell provider create --name searxng-mcp --type searxng-mcp \
         --credential SEARXNG_MCP_TOKEN="$token"
     fi
-
-# Interactive shell in the sandbox.
-shell:
-    openshell sandbox exec --tty {{sandbox}} -- bash
-
-# Upload a path into /workspace (defaults to the current directory).
-upload src="." dest="/workspace/repo":
-    openshell sandbox upload {{sandbox}} {{src}} {{dest}}
-
-# Delete the sandbox.
-rm:
-    openshell sandbox delete {{sandbox}}
-
-# Sandbox and service status.
-status:
-    openshell sandbox list
-    openshell status
-    systemctl --user is-active {{gateway_unit}} {{proxy_unit}} podman.socket
 
 # Loopback proxy used to reach LiteLLM and the SearXNG MCP server on the LAN.
 proxy-logs:
