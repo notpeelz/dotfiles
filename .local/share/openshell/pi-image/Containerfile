@@ -1,7 +1,68 @@
 FROM archlinux:latest
 
 RUN pacman -Syu --noconfirm --needed \
-      bash ca-certificates curl fd git less nodejs npm python ripgrep \
+      7zip \
+      autoconf \
+      automake \
+      bash \
+      bind \
+      bison \
+      ca-certificates \
+      cmake \
+      curl \
+      diffutils \
+      direnv \
+      dotnet-sdk \
+      fd \
+      ffmpeg \
+      flex \
+      fluxcd \
+      forgejo-cli \
+      gcc \
+      gdb \
+      git \
+      github-cli \
+      go \
+      imagemagick \
+      jdk-openjdk \
+      jq \
+      just \
+      kubectl \
+      less \
+      libtool \
+      lsof \
+      m4 \
+      make \
+      man-db \
+      man-pages \
+      meson \
+      mise \
+      moreutils \
+      nano \
+      neovim \
+      ninja \
+      nodejs \
+      npm \
+      openbsd-netcat \
+      openssh \
+      patch \
+      pkgconf \
+      poppler \
+      psmisc \
+      python \
+      ripgrep \
+      ripgrep-all \
+      rsync \
+      rust \
+      shellcheck \
+      strace \
+      tmux \
+      unzip \
+      uv \
+      wget \
+      which \
+      yq \
+      zsh \
   && pacman -Scc --noconfirm
 
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
@@ -9,7 +70,7 @@ RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 # OpenShell runs sandboxes as uid 1000 when the image declares no USER.
 # Arch fd is the real fd binary (no fdfind wrapper) and is picked up from PATH.
 RUN useradd --uid 1000 --create-home --home-dir /home/sandbox \
-      --shell /bin/bash sandbox \
+      --shell /usr/bin/zsh sandbox \
   && mkdir -p /workspace /home/sandbox/.config/pi \
   && chown -R 1000:1000 /workspace /home/sandbox
 
