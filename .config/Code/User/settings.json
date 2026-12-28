@@ -54,6 +54,7 @@
     "files.eol": "\n",
     "files.insertFinalNewline": true,
     // Terminal stuff
+    "terminal.integrated.cursorStyle": "line",
     "terminal.integrated.shellIntegration.enabled": false,
     "terminal.integrated.defaultProfile.windows": "Git Bash",
     "terminal.integrated.allowMnemonics": false,
